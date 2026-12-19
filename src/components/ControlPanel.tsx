@@ -1,86 +1,96 @@
-import { SimulationState, CelestialBody } from '../types';
-import { 
-  Play, 
-  Pause, 
-  Settings2, 
-  Eye, 
-  Grid,
-  Maximize2,
+import {
+  Play,
+  Pause,
+  Settings2,
   ListFilter,
-  EyeOff,
-  Compass,
-  ChevronsRight,
-  Sun
+  CalendarClock,
+  Navigation,
+  Route,
+  RotateCcw,
 } from 'lucide-react';
-import { CELESTIAL_BODIES } from '../data/planets';
+import {
+  CelestialBody,
+  HistoricalEvent,
+  SimulationState,
+  dateToJ2000Days,
+  j2000DaysToDateStr,
+} from '../types';
+import { HISTORICAL_EVENTS } from '../data/planets';
 
 interface ControlPanelProps {
   state: SimulationState;
+  bodies: CelestialBody[];
   onChangeState: (updater: Partial<SimulationState> | ((prev: SimulationState) => Partial<SimulationState>)) => void;
   selectedId: string;
   onSelect: (id: string) => void;
+  onJumpToDate: (epochDays: number, label?: string, camera?: { pitch: number; yaw: number; zoom: number }) => void;
+  onResetCamera: () => void;
+  onToggleTour: () => void;
+  onToggleFollow: (id: string) => void;
+  physicsMode: boolean;
 }
 
 export default function ControlPanel({
   state,
+  bodies,
   onChangeState,
   selectedId,
   onSelect,
+  onJumpToDate,
+  onResetCamera,
+  onToggleTour,
+  onToggleFollow,
+  physicsMode,
 }: ControlPanelProps) {
-  
-  const selectedBody = CELESTIAL_BODIES.find((b) => b.id === selectedId);
+  const currentDateStr = j2000DaysToDateStr(state.simEpochDays);
+  const isFollowingSelected = state.followTargetId === selectedId;
 
-  const togglePlay = () => {
-    onChangeState((prev) => ({ isPlaying: !prev.isPlaying }));
-  };
-
-  const handleTimeScaleChange = (val: number) => {
-    onChangeState({ timeScale: val });
-  };
-
-  const resetCamera = () => {
-    onChangeState({
-      pitch: 45,
-      yaw: 135,
-      zoom: 1.0,
-      autoRotate: false
+  const handleEventClick = (evt: HistoricalEvent) => {
+    const days = dateToJ2000Days(evt.dateStr);
+    onJumpToDate(days, `${evt.label}（${evt.dateStr}）`, {
+      pitch: evt.pitch,
+      yaw: evt.yaw,
+      zoom: evt.zoom,
     });
   };
 
   return (
-    <div className="bg-gray-900 border border-gray-800 rounded-2xl p-4 shadow-xl space-y-4 font-sans">
-      
-      {/* 1. Header with Simulator Controls name */}
-      <div className="flex items-center justify-between border-b border-gray-800 pb-3">
+    <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl space-y-4 font-sans text-xs">
+      {/* Header */}
+      <div className="flex items-center justify-between border-b border-slate-800 pb-3">
         <div className="flex items-center gap-2">
           <Settings2 className="w-4 h-4 text-cyan-400" />
-          <h3 className="text-sm font-bold text-white uppercase tracking-wider">星系控制台 (Control Deck)</h3>
+          <h3 className="text-sm font-semibold text-white tracking-wide">星系控制台</h3>
         </div>
-        <button 
-          onClick={resetCamera}
-          className="text-[10px] text-gray-400 hover:text-white px-2 py-0.5 rounded border border-gray-800 hover:border-gray-700 bg-gray-950/80 transition"
+        <button
+          type="button"
+          onClick={onResetCamera}
+          className="text-[11px] text-slate-300 hover:text-white px-2.5 py-1 rounded-md border border-slate-700/80 hover:border-slate-600 bg-slate-950/70 transition cursor-pointer flex items-center gap-1 whitespace-nowrap"
         >
-          重置视角 (Reset View)
+          <RotateCcw className="w-3 h-3" />
+          重置视角
         </button>
       </div>
 
-      {/* 2. Simulation Playhead and Time Velocity controls */}
+      {/* Playback & Time Velocity */}
       <div className="space-y-2.5">
-        <label className="text-[11px] text-gray-400 font-medium flex items-center gap-1.5 justify-between">
-          <span>时间推进速度 (Orbit Speed)</span>
-          <span className="font-mono text-cyan-400 text-xs font-bold">{state.timeScale.toFixed(1)}x</span>
-        </label>
-        
+        <div className="text-[11px] text-slate-400 flex items-center justify-between">
+          <span>模拟推进速度</span>
+          <span className="font-mono tabular-nums text-cyan-400 font-semibold">{state.timeScale.toFixed(1)}x</span>
+        </div>
+
         <div className="flex items-center gap-3">
           <button
-            onClick={togglePlay}
-            className={`cursor-pointer w-9 h-9 flex items-center justify-center rounded-lg transition-transform hover:scale-105 active:scale-95 ${
-              state.isPlaying 
-                ? 'bg-amber-500 hover:bg-amber-600 text-black shadow-lg shadow-amber-500/20' 
-                : 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-500/20'
+            type="button"
+            onClick={() => onChangeState((prev) => ({ isPlaying: !prev.isPlaying }))}
+            aria-label={state.isPlaying ? '暂停模拟' : '继续模拟'}
+            className={`cursor-pointer w-9 h-9 flex items-center justify-center rounded-lg transition active:scale-95 shrink-0 ${
+              state.isPlaying
+                ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
             }`}
           >
-            {state.isPlaying ? <Pause className="w-4 h-4 fill-current text-current" /> : <Play className="w-4 h-4 fill-current text-current ml-0.5" />}
+            {state.isPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current ml-0.5" />}
           </button>
 
           <input
@@ -89,173 +99,219 @@ export default function ControlPanel({
             max="12"
             step="0.1"
             value={state.timeScale}
-            onChange={(e) => handleTimeScaleChange(parseFloat(e.target.value))}
-            className="flex-1 accent-cyan-400 h-1.5 bg-gray-850 rounded-lg appearance-none cursor-pointer"
+            onChange={(e) => onChangeState({ timeScale: parseFloat(e.target.value) })}
+            className="flex-1 accent-cyan-400 h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer"
           />
         </div>
 
-        {/* Speed presets snap shortcuts */}
         <div className="grid grid-cols-4 gap-1.5">
-          {[0.2, 1.0, 3.0, 8.0].map((speed) => (
+          {[
+            { speed: 0.2, label: '极慢' },
+            { speed: 1.0, label: '常规' },
+            { speed: 3.0, label: '加速' },
+            { speed: 8.0, label: '极速' },
+          ].map((item) => (
             <button
-              key={speed}
-              onClick={() => handleTimeScaleChange(speed)}
-              className={`py-1 rounded text-[10px] font-mono border transition ${
-                state.timeScale === speed 
-                  ? 'bg-cyan-950/40 text-cyan-400 border-cyan-800' 
-                  : 'bg-gray-950/40 text-gray-400 border-gray-850 hover:bg-gray-800/60'
+              key={item.speed}
+              type="button"
+              onClick={() => onChangeState({ timeScale: item.speed })}
+              className={`py-1.5 rounded-md text-[10px] font-mono tabular-nums border transition cursor-pointer whitespace-nowrap ${
+                Math.abs(state.timeScale - item.speed) < 0.05
+                  ? 'bg-cyan-950/60 text-cyan-300 border-cyan-700/70'
+                  : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:bg-slate-800 hover:text-slate-200'
               }`}
             >
-              {speed === 0.2 ? '极慢' : speed === 1.0 ? '常规' : speed === 3.0 ? '加速' : '极速'} ({speed}x)
+              {item.label}
             </button>
           ))}
         </div>
       </div>
 
-      {/* 3. Distance and Spheres Scale Toggles */}
-      <div className="space-y-2.5 border-t border-gray-800 pt-3">
-        <h4 className="text-[11px] text-gray-400 font-bold tracking-wide">轨道与星体缩放模式 (Space Scaling)</h4>
-        
-        <div className="space-y-2">
-          {/* Orbit distance scale button selection */}
-          <div className="space-y-1">
-            <span className="text-[10px] text-gray-500">轨道半径分布：</span>
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                onClick={() => onChangeState({ orbitScale: 'schematic' })}
-                className={`py-1.5 rounded-lg text-[10px] font-medium border transition duration-150 ${
-                  state.orbitScale === 'schematic'
-                    ? 'bg-cyan-950/40 text-cyan-400 border-cyan-800'
-                    : 'bg-gray-950/40 text-gray-450 border-gray-850 hover:bg-gray-850/60 hover:text-white'
-                }`}
-              >
-                示意分布 (易观测)
-              </button>
-              <button
-                onClick={() => onChangeState({ orbitScale: 'realistic' })}
-                className={`py-1.5 rounded-lg text-[10px] font-medium border transition duration-150 ${
-                  state.orbitScale === 'realistic'
-                    ? 'bg-cyan-950/40 text-cyan-400 border-cyan-800'
-                    : 'bg-gray-950/40 text-gray-450 border-gray-850 hover:bg-gray-850/60 hover:text-white'
-                }`}
-              >
-                真实分布 (天文AU)
-              </button>
-            </div>
-          </div>
+      {/* Historical Date Fast-Forward & Planetary Alignment */}
+      <div className="space-y-2.5 border-t border-slate-800 pt-3">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-semibold text-slate-300 flex items-center gap-1.5">
+            <CalendarClock className="w-3.5 h-3.5 text-cyan-400" />
+            历史天象与日期定位
+          </span>
+          {physicsMode && <span className="text-[10px] text-amber-400">跳转将重置物理</span>}
+        </div>
 
-          {/* Planet sizing scale button selection */}
-          <div className="space-y-1">
-            <span className="text-[10px] text-gray-500">星体体积对比：</span>
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                onClick={() => onChangeState({ sizeScale: 'schematic' })}
-                className={`py-1.5 rounded-lg text-[10px] font-medium border transition duration-150 ${
-                  state.sizeScale === 'schematic'
-                    ? 'bg-cyan-950/40 text-cyan-400 border-cyan-800'
-                    : 'bg-gray-950/40 text-gray-450 border-gray-850 hover:bg-gray-850/60 hover:text-white'
-                }`}
-              >
-                示意对等 (看清构造)
-              </button>
-              <button
-                onClick={() => onChangeState({ sizeScale: 'realistic' })}
-                className={`py-1.5 rounded-lg text-[10px] font-medium border transition duration-150 ${
-                  state.sizeScale === 'realistic'
-                    ? 'bg-cyan-950/40 text-cyan-400 border-cyan-800'
-                    : 'bg-gray-950/40 text-gray-450 border-gray-850 hover:bg-gray-850/60 hover:text-white'
-                }`}
-              >
-                等比大小 (感知渺小)
-              </button>
-            </div>
+        <div className="flex items-center gap-2">
+          <input
+            type="date"
+            min="1900-01-01"
+            max="2150-12-31"
+            value={currentDateStr}
+            onChange={(e) => {
+              if (!e.target.value) return;
+              onJumpToDate(dateToJ2000Days(e.target.value), `跳转至 ${e.target.value} 星历`);
+            }}
+            className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-[11px] font-mono tabular-nums text-slate-200 focus:outline-none focus:border-cyan-500/70"
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5">
+          {HISTORICAL_EVENTS.map((evt) => (
+            <button
+              key={evt.id}
+              type="button"
+              onClick={() => handleEventClick(evt)}
+              title={evt.summary}
+              className="py-1.5 px-2 rounded-md text-[10px] text-left bg-slate-950/70 border border-slate-800 text-slate-300 hover:text-cyan-300 hover:border-cyan-800/70 transition cursor-pointer truncate"
+            >
+              {evt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Space Scaling */}
+      <div className="space-y-2.5 border-t border-slate-800 pt-3">
+        <h4 className="text-[11px] text-slate-300 font-semibold">轨道与星体比例</h4>
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => onChangeState({ orbitScale: 'schematic' })}
+              className={`py-1.5 rounded-lg text-[11px] border transition cursor-pointer whitespace-nowrap ${
+                state.orbitScale === 'schematic'
+                  ? 'bg-cyan-950/60 text-cyan-300 border-cyan-700/70'
+                  : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:bg-slate-800 hover:text-white'
+              }`}
+            >
+              示意轨道间距
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeState({ orbitScale: 'realistic' })}
+              className={`py-1.5 rounded-lg text-[11px] border transition cursor-pointer whitespace-nowrap ${
+                state.orbitScale === 'realistic'
+                  ? 'bg-cyan-950/60 text-cyan-300 border-cyan-700/70'
+                  : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:bg-slate-800 hover:text-white'
+              }`}
+            >
+              真实天文 AU
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => onChangeState({ sizeScale: 'schematic' })}
+              className={`py-1.5 rounded-lg text-[11px] border transition cursor-pointer whitespace-nowrap ${
+                state.sizeScale === 'schematic'
+                  ? 'bg-cyan-950/60 text-cyan-300 border-cyan-700/70'
+                  : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:bg-slate-800 hover:text-white'
+              }`}
+            >
+              示意清晰体积
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeState({ sizeScale: 'realistic' })}
+              className={`py-1.5 rounded-lg text-[11px] border transition cursor-pointer whitespace-nowrap ${
+                state.sizeScale === 'realistic'
+                  ? 'bg-cyan-950/60 text-cyan-300 border-cyan-700/70'
+                  : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:bg-slate-800 hover:text-white'
+              }`}
+            >
+              真实等比大小
+            </button>
           </div>
         </div>
       </div>
 
-      {/* 4. Display Toggles options */}
-      <div className="space-y-2 border-t border-gray-800 pt-3">
-        <h4 className="text-[11px] text-gray-400 font-bold tracking-wide">视觉辅助标线 (Layers Visibility)</h4>
-        
-        <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs text-gray-300">
-          {/* Show Orbits */}
-          <label className="flex items-center gap-1.5 cursor-pointer hover:text-white">
-            <input
-              type="checkbox"
-              checked={state.showOrbits}
-              onChange={(e) => onChangeState({ showOrbits: e.target.checked })}
-              className="rounded bg-gray-950 border-gray-800 text-cyan-500 focus:ring-0 w-3.5 h-3.5 accent-cyan-400"
-            />
-            <span>运行轨道轨迹</span>
-          </label>
-
-          {/* Show Labels */}
-          <label className="flex items-center gap-1.5 cursor-pointer hover:text-white">
-            <input
-              type="checkbox"
-              checked={state.showLabels}
-              onChange={(e) => onChangeState({ showLabels: e.target.checked })}
-              className="rounded bg-gray-950 border-gray-800 text-cyan-500 focus:ring-0 w-3.5 h-3.5 accent-cyan-400"
-            />
-            <span>星体名称标签</span>
-          </label>
-
-          {/* Show Moons */}
-          <label className="flex items-center gap-1.5 cursor-pointer hover:text-white">
-            <input
-              type="checkbox"
-              checked={state.showMoons}
-              onChange={(e) => onChangeState({ showMoons: e.target.checked })}
-              className="rounded bg-gray-950 border-gray-800 text-cyan-500 focus:ring-0 w-3.5 h-3.5 accent-cyan-400"
-            />
-            <span>月球与卫星</span>
-          </label>
-
-          {/* Show Grid */}
-          <label className="flex items-center gap-1.5 cursor-pointer hover:text-white">
-            <input
-              type="checkbox"
-              checked={state.showGrid}
-              onChange={(e) => onChangeState({ showGrid: e.target.checked })}
-              className="rounded bg-gray-950 border-gray-800 text-cyan-500 focus:ring-0 w-3.5 h-3.5 accent-cyan-400"
-            />
-            <span>黄道平面网格</span>
-          </label>
-
-          {/* Auto Rotate Camera */}
-          <label className="flex items-center gap-1.5 cursor-pointer hover:text-white col-span-2 mt-1 border-t border-gray-800/40 pt-1.5">
+      {/* Visual Layers */}
+      <div className="space-y-2 border-t border-slate-800 pt-3">
+        <h4 className="text-[11px] text-slate-300 font-semibold">视觉图层</h4>
+        <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-[11px] text-slate-300">
+          {[
+            { key: 'showOrbits' as const, label: '轨道轨迹' },
+            { key: 'showLabels' as const, label: '星体标签' },
+            { key: 'showMoons' as const, label: '月球与卫星' },
+            { key: 'showGrid' as const, label: '黄道平面网格' },
+            { key: 'showAsteroidBelt' as const, label: '小行星/柯伊伯带' },
+            { key: 'showGravityWell' as const, label: '引力阱网格变形' },
+          ].map((item) => (
+            <label key={item.key} className="flex items-center gap-1.5 cursor-pointer hover:text-white select-none">
+              <input
+                type="checkbox"
+                checked={state[item.key]}
+                onChange={(e) => onChangeState({ [item.key]: e.target.checked })}
+                className="rounded bg-slate-950 border-slate-700 w-3.5 h-3.5 accent-cyan-400"
+              />
+              <span className="truncate">{item.label}</span>
+            </label>
+          ))}
+          <label className="flex items-center gap-1.5 cursor-pointer hover:text-white select-none col-span-2 pt-1 border-t border-slate-800/70">
             <input
               type="checkbox"
               checked={state.autoRotate}
               onChange={(e) => onChangeState({ autoRotate: e.target.checked })}
-              className="rounded bg-gray-950 border-gray-800 text-cyan-500 focus:ring-0 w-3.5 h-3.5 accent-cyan-400"
+              className="rounded bg-slate-950 border-slate-700 w-3.5 h-3.5 accent-amber-400"
             />
-            <span className="text-[11px] font-medium text-amber-300">自动旋转行星视角 (Space Spinner)</span>
+            <span className="text-amber-300">自动缓慢旋转视角</span>
           </label>
         </div>
       </div>
 
-      {/* 5. Classroom quick focus dropdown planetary search */}
-      <div className="space-y-1.5 border-t border-gray-800 pt-3">
-        <label className="text-[11px] text-gray-400 font-bold flex items-center gap-1.5">
-          <ListFilter className="w-3.5 h-3.5 text-orange-400" />
-          <span>微课定位：快速锁定星体 (Instant Focus)</span>
+      {/* Instant Focus & Camera Flyby Tour */}
+      <div className="space-y-2 border-t border-slate-800 pt-3">
+        <label className="text-[11px] text-slate-300 font-semibold flex items-center gap-1.5">
+          <ListFilter className="w-3.5 h-3.5 text-cyan-400" />
+          <span>快速定位与镜头漫游</span>
         </label>
+
         <div className="relative">
           <select
             value={selectedId}
             onChange={(e) => onSelect(e.target.value)}
-            className="w-full bg-gray-950 border border-gray-800 rounded-lg pl-3 pr-8 py-2 text-xs text-white font-medium focus:ring-1 focus:ring-cyan-500 focus:outline-none appearance-none cursor-pointer"
+            className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-3 pr-8 py-2 text-[11px] text-white focus:ring-1 focus:ring-cyan-500 focus:outline-none appearance-none cursor-pointer"
           >
-            {CELESTIAL_BODIES.map((body) => (
-              <option key={body.id} value={body.id} className="bg-gray-900 text-white">
-                {body.name} ({body.englishName}) - {body.type === 'star' ? '恒星' : body.type === 'dwarf' ? '矮行星' : '大行星'}
+            {bodies.map((body) => (
+              <option key={body.id} value={body.id} className="bg-slate-900 text-white">
+                {body.name} ({body.englishName}) ·{' '}
+                {body.type === 'star'
+                  ? '恒星'
+                  : body.type === 'dwarf'
+                    ? '矮行星'
+                    : body.type === 'comet'
+                      ? '彗星'
+                      : '行星'}
               </option>
             ))}
           </select>
-          <div className="absolute top-1/2 right-3 -translate-y-1/2 pointer-events-none text-gray-500 text-[10px]">
+          <div className="absolute top-1/2 right-3 -translate-y-1/2 pointer-events-none text-slate-500 text-[10px]">
             ▼
           </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => onToggleFollow(selectedId)}
+            className={`py-1.5 px-2.5 rounded-lg text-[11px] font-medium border transition cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
+              isFollowingSelected
+                ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50'
+                : 'bg-slate-950/70 text-slate-300 border-slate-800 hover:border-slate-700 hover:text-white'
+            }`}
+          >
+            <Navigation className="w-3.5 h-3.5" />
+            {isFollowingSelected ? '取消追踪' : '追踪当前星体'}
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleTour}
+            className={`py-1.5 px-2.5 rounded-lg text-[11px] font-medium border transition cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
+              state.isTouring
+                ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+                : 'bg-slate-950/70 text-slate-300 border-slate-800 hover:border-slate-700 hover:text-white'
+            }`}
+          >
+            <Route className="w-3.5 h-3.5" />
+            {state.isTouring ? '停止漫游' : '太阳系漫游'}
+          </button>
         </div>
       </div>
     </div>

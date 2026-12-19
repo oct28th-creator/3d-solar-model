@@ -10,7 +10,7 @@ const app = express();
 const PORT = 3000;
 
 // Enable JSON parsing
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '2mb' }));
 
 // Initialise GoogleGenAI client on the server side
 let aiClient: GoogleGenAI | null = null;
@@ -26,27 +26,34 @@ function getAIClient(): GoogleGenAI {
   return aiClient;
 }
 
+const ALLOWED_MODELS: Record<string, string> = {
+  clip: 'lyria-3-clip-preview',
+  pro: 'lyria-3-pro-preview',
+};
+
 // API endpoint for Lyria music generation
 app.post('/api/generate-music', async (req, res) => {
-  const { prompt, modelType } = req.body;
+  const rawPrompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
+  const modelKey = req.body?.modelType === 'pro' ? 'pro' : 'clip';
 
-  if (!prompt) {
+  if (!rawPrompt) {
     return res.status(400).json({ success: false, error: '提示词（Prompt）不能为空。' });
   }
 
-  // Determine model based on selected length/type
-  // lyria-3-clip-preview is for clips up to 30s
-  // lyria-3-pro-preview is for full-length tracks
-  const selectedModel = modelType === 'pro' ? 'lyria-3-pro-preview' : 'lyria-3-clip-preview';
+  if (rawPrompt.length > 500) {
+    return res.status(400).json({ success: false, error: '提示词长度请控制在 500 字以内。' });
+  }
+
+  const selectedModel = ALLOWED_MODELS[modelKey];
 
   try {
     const ai = getAIClient();
 
-    console.log(`[Lyria] Generating music with model ${selectedModel} for prompt: "${prompt}"`);
+    console.log(`[Lyria] Generating music with model ${selectedModel}`);
 
     const response = await ai.models.generateContentStream({
       model: selectedModel,
-      contents: prompt,
+      contents: rawPrompt,
     });
 
     let audioBase64 = '';
@@ -65,14 +72,13 @@ app.post('/api/generate-music', async (req, res) => {
           audioBase64 += part.inlineData.data;
         }
         if (part.text && !lyrics) {
-          // The first text part contains the generated lyrics
           lyrics = part.text;
         }
       }
     }
 
     if (!audioBase64) {
-      throw new Error('Lyria API returned no audio data. Please try a different prompt.');
+      throw new Error('Lyria API 未返回音频数据，请尝试更换提示词。');
     }
 
     return res.json({
@@ -82,20 +88,23 @@ app.post('/api/generate-music', async (req, res) => {
       mimeType,
       model: selectedModel,
     });
-
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[Lyria Error]', error);
+    const message =
+      error instanceof Error
+        ? error.message
+        : '未知错误。请检查 API 密钥设置是否正确，且已开通 Lyria 模型访问权限。';
     return res.status(500).json({
       success: false,
-      error: error.message || '未知错误。请检查 API 密钥设置是否正确，且已开通 Lyria 模型访问权限。',
+      error: message,
     });
   }
 });
 
 // Serve API check endpoint
-app.get('/api/check-config', (req, res) => {
+app.get('/api/check-config', (_req, res) => {
   res.json({
-    hasApiKey: !!process.env.GEMINI_API_KEY,
+    hasApiKey: Boolean(process.env.GEMINI_API_KEY),
   });
 });
 
@@ -110,7 +119,7 @@ async function configureServer() {
   } else {
     const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
-    app.get('*', (req, res) => {
+    app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

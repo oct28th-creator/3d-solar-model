@@ -40,7 +40,8 @@ export interface CelestialBody {
   atmosphere: AtmosphereGas[];
   structure: CelestialBodyStructure;
   eccentricity?: number;
-  perihelionAngle?: number;
+  perihelionAngle?: number;      // radians (argument of perihelion)
+  j2000MeanLongitudeDeg?: number; // J2000.0 mean longitude in degrees for ephemeris positioning
 }
 
 export interface SimulationState {
@@ -52,10 +53,15 @@ export interface SimulationState {
   showLabels: boolean;
   showGrid: boolean;
   showMoons: boolean;
+  showAsteroidBelt: boolean; // Main asteroid belt + Kuiper belt particles
+  showGravityWell: boolean;  // Deform ecliptic grid by gravitational potential
   zoom: number;
   pitch: number;          // perspective slant angle (0 = top-down, 90 = edge-on)
   yaw: number;            // perspective orbit rotation angle (0 - 360)
   autoRotate: boolean;    // auto spin camera yaw
+  followTargetId: string | null; // smooth camera tracking target
+  isTouring: boolean;     // auto flyby tour through solar system
+  simEpochDays: number;   // days since J2000.0 (2000-01-01 12:00 UTC)
 }
 
 export interface TeachingLesson {
@@ -72,6 +78,53 @@ export interface TeachingLesson {
     timeScale: number;
     selectedId: string;
     showGrid: boolean;
+    showAsteroidBelt?: boolean;
+    showGravityWell?: boolean;
+    followTargetId?: string | null;
   };
   explanationPoints: string[];
+}
+
+export interface HistoricalEvent {
+  id: string;
+  label: string;
+  dateStr: string; // YYYY-MM-DD
+  summary: string;
+  pitch: number;
+  yaw: number;
+  zoom: number;
+}
+
+export type ToastType = 'success' | 'info' | 'warning' | 'error';
+
+export interface ToastMessage {
+  id: string;
+  type: ToastType;
+  text: string;
+}
+
+export interface AsteroidConfig {
+  speed: number;
+  mass: number;
+}
+
+/** Convert a UTC YYYY-MM-DD string to days since J2000.0 (2000-01-01T12:00:00Z) */
+export function dateToJ2000Days(dateStr: string): number {
+  const j2000Ms = Date.UTC(2000, 0, 1, 12, 0, 0);
+  const parts = dateStr.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) {
+    return (Date.now() - j2000Ms) / 86400000;
+  }
+  const targetMs = Date.UTC(parts[0], parts[1] - 1, parts[2], 12, 0, 0);
+  return (targetMs - j2000Ms) / 86400000;
+}
+
+/** Convert days since J2000.0 back to YYYY-MM-DD */
+export function j2000DaysToDateStr(days: number): string {
+  const j2000Ms = Date.UTC(2000, 0, 1, 12, 0, 0);
+  const d = new Date(j2000Ms + days * 86400000);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
