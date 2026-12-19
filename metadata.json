@@ -1,0 +1,8 @@
+{
+  "name": "3D Solar System Simulator",
+  "description": "An interactive, elegant 3D Solar System simulation for educational purposes, featuring real-time orbit controls, scaling settings, and detailed planetary data.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
